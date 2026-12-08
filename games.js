@@ -1083,6 +1083,721 @@
   }
 
   /* =========================================================================
+   * 9. 2-BACK STREAM (WORKING MEMORY UPDATING)
+   * ========================================================================= */
+  function runNBack(container, hudEl, onComplete) {
+    const TOTAL = 26;
+    const LETTERS = ["B", "C", "F", "H", "K", "L", "M", "Q", "R", "T"];
+    const stream = [];
+    let targetCount = 0;
+
+    for (let i = 0; i < TOTAL; i++) {
+      if (i >= 2 && Math.random() < 0.34) {
+        stream.push({ letter: stream[i - 2].letter, isTarget: true });
+        targetCount++;
+      } else {
+        let ch = LETTERS[randInt(0, LETTERS.length - 1)];
+        while (i >= 2 && ch === stream[i - 2].letter) {
+          ch = LETTERS[randInt(0, LETTERS.length - 1)];
+        }
+        stream.push({ letter: ch, isTarget: false });
+      }
+    }
+
+    let idx = 0;
+    let active = false;
+    let responded = false;
+    let stimStart = 0;
+    let hits = 0;
+    let misses = 0;
+    let falseAlarms = 0;
+    let correctRejects = 0;
+    const hitRTs = [];
+    const timers = [];
+
+    function updateHud() {
+      hudEl.innerHTML = `<span>Item <strong>${Math.min(idx + 1, TOTAL)}/${TOTAL}</strong></span>
+        <span>Hits <strong>${hits}</strong></span>
+        <span>False Alarms <strong>${falseAlarms}</strong></span>`;
+    }
+
+    function render(letter, cardClass = "", feedback = "", fbClass = "") {
+      updateHud();
+      container.innerHTML = `
+        <div class="nback-card ${cardClass}" id="nbackCard">${letter}</div>
+        <div class="feedback-banner ${fbClass}">${feedback}</div>
+        <div class="actions-row">
+          <button class="btn btn-primary btn-lg" id="nbackMatchBtn">Match (2-Back) [Space]</button>
+        </div>
+      `;
+      container.querySelector("#nbackMatchBtn").onclick = handleMatch;
+    }
+
+    function handleMatch() {
+      if (!active || responded) return;
+      responded = true;
+      const rt = Math.round(performance.now() - stimStart);
+      if (stream[idx].isTarget) {
+        hits++;
+        hitRTs.push(rt);
+        render(stream[idx].letter, "hit", `Match! ${rt} ms`, "feedback-ok");
+      } else {
+        falseAlarms++;
+        render(stream[idx].letter, "err", "Not a 2-back match", "feedback-err");
+      }
+    }
+
+    function nextItem() {
+      if (idx >= TOTAL) {
+        cleanup();
+        const nonTargets = TOTAL - targetCount;
+        const acc = Math.round(((hits + correctRejects) / TOTAL) * 100);
+        const hitRate = targetCount ? Math.round((hits / targetCount) * 100) : 100;
+        const avgRt = Math.round(mean(hitRTs));
+        onComplete({
+          scoreLabel: `${acc}% · ${hitRate}% hits`,
+          primaryMetric: acc,
+          metrics: [
+            { label: "Overall Accuracy", value: `${acc}%` },
+            { label: "Target Hit Rate", value: `${hitRate}% (${hits}/${targetCount})` },
+            { label: "False Alarms", value: `${falseAlarms}/${nonTargets}` },
+            { label: "Mean Hit RT", value: `${avgRt || "-"} ms` }
+          ],
+          summary:
+            hitRate >= 80 && falseAlarms <= 2
+              ? "Strong continuous working-memory updating under load."
+              : "Mentally rehearse the last two letters as a rolling pair (e.g., 'K-M' → 'M-R')."
+        });
+        return;
+      }
+
+      active = true;
+      responded = false;
+      stimStart = performance.now();
+      render(stream[idx].letter, "", idx < 2 ? "Remember these first two letters..." : "Press Space if this matches 2 items ago.");
+
+      timers.push(
+        setTimeout(() => {
+          active = false;
+          if (!responded) {
+            if (stream[idx].isTarget) {
+              misses++;
+              render("·", "", "Missed 2-back match", "feedback-warn");
+            } else {
+              correctRejects++;
+              render("·", "", "");
+            }
+          } else {
+            render("·", "", "");
+          }
+          idx++;
+          timers.push(setTimeout(nextItem, 520));
+        }, 1650)
+      );
+    }
+
+    function onKey(e) {
+      if (e.code === "Space") {
+        e.preventDefault();
+        handleMatch();
+      }
+    }
+
+    window.addEventListener("keydown", onKey);
+    nextItem();
+
+    function cleanup() {
+      window.removeEventListener("keydown", onKey);
+      timers.forEach(clearTimeout);
+    }
+    return cleanup;
+  }
+
+  /* =========================================================================
+   * 10. TOWER PLANNER (TOWER OF LONDON)
+   * ========================================================================= */
+  function runTower(container, hudEl, onComplete) {
+    const CAPS = [3, 2, 1];
+    const PUZZLES = [
+      { start: [["R", "G"], ["B"], []], goal: [["R"], ["G"], ["B"]] },
+      { start: [["R", "G", "B"], [], []], goal: [["R", "B"], ["G"], []] },
+      { start: [["R", "G"], ["B"], []], goal: [["G", "R"], ["B"], []] },
+      { start: [["R", "G", "B"], [], []], goal: [["G", "R"], ["B"], []] },
+      { start: [["B", "R"], ["G"], []], goal: [["R", "B", "G"], [], []] }
+    ];
+
+    function stateKey(s) {
+      return s.map((p) => p.join("")).join("|");
+    }
+
+    function shortestMoves(start, goal) {
+      const targetKey = stateKey(goal);
+      if (stateKey(start) === targetKey) return 0;
+      const visited = new Set([stateKey(start)]);
+      const queue = [{ state: start, dist: 0 }];
+      while (queue.length) {
+        const { state, dist } = queue.shift();
+        for (let from = 0; from < 3; from++) {
+          if (!state[from].length) continue;
+          for (let to = 0; to < 3; to++) {
+            if (from === to || state[to].length >= CAPS[to]) continue;
+            const next = state.map((p) => p.slice());
+            next[to].push(next[from].pop());
+            const k = stateKey(next);
+            if (k === targetKey) return dist + 1;
+            if (!visited.has(k)) {
+              visited.add(k);
+              queue.push({ state: next, dist: dist + 1 });
+            }
+          }
+        }
+      }
+      return 0;
+    }
+
+    const optimalCounts = PUZZLES.map((p) => shortestMoves(p.start, p.goal));
+    let pIdx = 0;
+    let board = PUZZLES[0].start.map((p) => p.slice());
+    let selectedPeg = null;
+    let moves = 0;
+    let optimalSolved = 0;
+    let totalExtraMoves = 0;
+    let puzzleStart = performance.now();
+    let firstMoveRecorded = false;
+    const planTimes = [];
+    const timers = [];
+
+    function updateHud() {
+      hudEl.innerHTML = `<span>Puzzle <strong>${pIdx + 1}/${PUZZLES.length}</strong></span>
+        <span>Moves <strong>${moves}</strong> (Opt: ${optimalCounts[pIdx]})</span>`;
+    }
+
+    function renderPegsHtml(state, interactive) {
+      return `<div class="tower-pegs">
+        ${state
+          .map(
+            (peg, i) => `<div class="tower-peg cap-${CAPS[i]} ${interactive ? "interactive" : ""} ${
+              interactive && selectedPeg === i ? "selected" : ""
+            }" ${interactive ? `data-peg="${i}"` : ""}>
+              ${peg.map((b) => `<div class="tower-ball ${b}"></div>`).join("")}
+            </div>`
+          )
+          .join("")}
+      </div>`;
+    }
+
+    function render(feedback = "Click a peg to pick up its top ball, then click a destination peg.", fbClass = "") {
+      updateHud();
+      container.innerHTML = `
+        <div class="tower-wrap">
+          <div class="tower-board">
+            <div class="tower-board-label">Target Goal</div>
+            ${renderPegsHtml(PUZZLES[pIdx].goal, false)}
+          </div>
+          <div class="tower-board">
+            <div class="tower-board-label">Your Board (Peg capacities: 3 · 2 · 1)</div>
+            ${renderPegsHtml(board, true)}
+          </div>
+        </div>
+        <div class="feedback-banner ${fbClass}">${feedback}</div>
+        <div class="actions-row">
+          <button class="btn btn-ghost" id="resetTowerBtn">Reset Puzzle</button>
+        </div>
+      `;
+      container.querySelectorAll("[data-peg]").forEach((el) => {
+        el.onclick = () => onPegClick(Number(el.dataset.peg));
+      });
+      container.querySelector("#resetTowerBtn").onclick = () => {
+        board = PUZZLES[pIdx].start.map((p) => p.slice());
+        selectedPeg = null;
+        moves = 0;
+        render("Puzzle reset.");
+      };
+    }
+
+    function onPegClick(pegIdx) {
+      if (selectedPeg === null) {
+        if (!board[pegIdx].length) return;
+        selectedPeg = pegIdx;
+        render("Now click a destination peg.");
+        return;
+      }
+      if (selectedPeg === pegIdx) {
+        selectedPeg = null;
+        render("Selection cancelled.");
+        return;
+      }
+      if (board[pegIdx].length >= CAPS[pegIdx]) {
+        render(`Peg ${pegIdx + 1} is full (max ${CAPS[pegIdx]}).`, "feedback-warn");
+        return;
+      }
+      if (!firstMoveRecorded) {
+        firstMoveRecorded = true;
+        planTimes.push(Math.round(performance.now() - puzzleStart));
+      }
+      board[pegIdx].push(board[selectedPeg].pop());
+      selectedPeg = null;
+      moves++;
+
+      if (stateKey(board) === stateKey(PUZZLES[pIdx].goal)) {
+        const opt = optimalCounts[pIdx];
+        const extra = Math.max(0, moves - opt);
+        totalExtraMoves += extra;
+        if (extra === 0) optimalSolved++;
+        render(
+          extra === 0 ? `Solved in optimal ${moves} moves!` : `Solved in ${moves} moves (optimal: ${opt}).`,
+          "feedback-ok"
+        );
+        timers.push(
+          setTimeout(() => {
+            pIdx++;
+            if (pIdx >= PUZZLES.length) {
+              cleanup();
+              const avgPlan = (mean(planTimes) / 1000).toFixed(1);
+              onComplete({
+                scoreLabel: `${optimalSolved}/${PUZZLES.length} optimal`,
+                primaryMetric: optimalSolved * 20 - totalExtraMoves * 3,
+                metrics: [
+                  { label: "Optimal Solves", value: `${optimalSolved}/${PUZZLES.length}` },
+                  { label: "Extra Moves", value: `${totalExtraMoves}` },
+                  { label: "Avg First-Move Plan", value: `${avgPlan} s` }
+                ],
+                summary:
+                  optimalSolved >= 4
+                    ? "Strong forward executive planning — visualized move sequences before acting."
+                    : "Pause 2–3 seconds before your first move to map the full sequence to the goal."
+              });
+            } else {
+              board = PUZZLES[pIdx].start.map((p) => p.slice());
+              selectedPeg = null;
+              moves = 0;
+              puzzleStart = performance.now();
+              firstMoveRecorded = false;
+              render("Next puzzle! Plan your moves.");
+            }
+          }, 850)
+        );
+      } else {
+        render(`Move ${moves} completed.`);
+      }
+    }
+
+    render();
+
+    function cleanup() {
+      timers.forEach(clearTimeout);
+    }
+    return cleanup;
+  }
+
+  /* =========================================================================
+   * 11. EXPRESSION READER (EMOTION RECOGNITION)
+   * ========================================================================= */
+  function runEmotion(container, hudEl, onComplete) {
+    const EMOTIONS = ["Happy", "Sad", "Angry", "Surprised", "Fearful", "Disgusted"];
+    const trials = shuffle([
+      ...EMOTIONS.map((e) => ({ emotion: e, intensity: 1.0 })),
+      ...EMOTIONS.map((e) => ({ emotion: e, intensity: 0.78 })),
+      ...EMOTIONS.map((e) => ({ emotion: e, intensity: 0.62 }))
+    ]);
+
+    function faceSvg(emotion, intensity) {
+      const k = intensity;
+      let lb = "M 54 68 Q 68 64 80 68";
+      let rb = "M 120 68 Q 132 64 146 68";
+      let eyeRy = 8;
+      let mouth = "M 72 132 Q 100 132 128 132";
+      let mouthFill = "none";
+      let extra = "";
+
+      if (emotion === "Happy") {
+        lb = `M 54 ${68 - 3 * k} Q 68 ${62 - 4 * k} 80 ${68 - 2 * k}`;
+        rb = `M 120 ${68 - 2 * k} Q 132 ${62 - 4 * k} 146 ${68 - 3 * k}`;
+        eyeRy = 7;
+        mouth = `M 66 ${126} Q 100 ${132 + 26 * k} 134 ${126}`;
+      } else if (emotion === "Sad") {
+        lb = `M 54 ${72 + 5 * k} Q 68 ${66} 82 ${62 - 6 * k}`;
+        rb = `M 118 ${62 - 6 * k} Q 132 ${66} 146 ${72 + 5 * k}`;
+        eyeRy = 7;
+        mouth = `M 70 ${138 + 4 * k} Q 100 ${132 - 18 * k} 130 ${138 + 4 * k}`;
+      } else if (emotion === "Angry") {
+        lb = `M 54 ${62 - 4 * k} L 84 ${74 + 6 * k}`;
+        rb = `M 146 ${62 - 4 * k} L 116 ${74 + 6 * k}`;
+        eyeRy = 5.5;
+        mouth = `M 72 ${136 + 3 * k} Q 100 ${130 - 12 * k} 128 ${136 + 3 * k}`;
+        extra = `<line x1="96" y1="68" x2="96" y2="78" stroke="#93a3bc" stroke-width="2.5" stroke-linecap="round"/>
+                 <line x1="104" y1="68" x2="104" y2="78" stroke="#93a3bc" stroke-width="2.5" stroke-linecap="round"/>`;
+      } else if (emotion === "Surprised") {
+        lb = `M 54 ${62 - 8 * k} Q 68 ${50 - 8 * k} 82 ${62 - 6 * k}`;
+        rb = `M 118 ${62 - 6 * k} Q 132 ${50 - 8 * k} 146 ${62 - 8 * k}`;
+        eyeRy = 11 + 2 * k;
+        mouth = `M 86 136 A ${14 * k + 4} ${14 * k + 6} 0 1 0 114 136 A ${14 * k + 4} ${14 * k + 6} 0 1 0 86 136`;
+        mouthFill = "#0b0f17";
+      } else if (emotion === "Fearful") {
+        lb = `M 54 ${66 - 4 * k} Q 68 ${56 - 6 * k} 84 ${62 - 4 * k}`;
+        rb = `M 116 ${62 - 4 * k} Q 132 ${56 - 6 * k} 146 ${66 - 4 * k}`;
+        eyeRy = 11.5;
+        mouth = `M 70 134 Q 100 ${124 - 4 * k} 130 134 Q 100 ${146 + 8 * k} 70 134 Z`;
+        mouthFill = "#0b0f17";
+        extra = `<line x1="88" y1="54" x2="112" y2="54" stroke="#93a3bc" stroke-width="2" stroke-linecap="round"/>`;
+      } else if (emotion === "Disgusted") {
+        lb = `M 54 ${70 + 3 * k} Q 68 ${68 + 4 * k} 84 ${74 + 4 * k}`;
+        rb = `M 116 ${74 + 4 * k} Q 132 ${64 - 2 * k} 146 ${66}`;
+        eyeRy = 4.8;
+        mouth = `M 70 136 Q 88 ${126 - 8 * k} 102 ${134} Q 116 ${140} 130 ${132 - 6 * k}`;
+        extra = `<path d="M 92 104 Q 100 98 108 104" fill="none" stroke="#93a3bc" stroke-width="2.5" stroke-linecap="round"/>`;
+      }
+
+      return `<svg viewBox="0 0 200 200" width="176" height="176" aria-label="Facial expression">
+        <circle cx="100" cy="100" r="78" fill="#1e293b" stroke="#475569" stroke-width="3"/>
+        <path d="${lb}" fill="none" stroke="#eef2f9" stroke-width="5" stroke-linecap="round"/>
+        <path d="${rb}" fill="none" stroke="#eef2f9" stroke-width="5" stroke-linecap="round"/>
+        <ellipse cx="70" cy="88" rx="9" ry="${eyeRy}" fill="#eef2f9"/>
+        <ellipse cx="130" cy="88" rx="9" ry="${eyeRy}" fill="#eef2f9"/>
+        <circle cx="70" cy="88" r="4" fill="#0b0f17"/>
+        <circle cx="130" cy="88" r="4" fill="#0b0f17"/>
+        ${extra}
+        <path d="${mouth}" fill="${mouthFill}" stroke="#eef2f9" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>`;
+    }
+
+    let idx = 0;
+    let locked = false;
+    let start = 0;
+    let correct = 0;
+    const rts = [];
+    const missesByEmotion = {};
+    let currentOptions = [];
+    const timers = [];
+
+    function updateHud() {
+      hudEl.innerHTML = `<span>Face <strong>${Math.min(idx + 1, trials.length)}/${trials.length}</strong></span>
+        <span>Correct <strong>${correct}</strong></span>`;
+    }
+
+    function render(feedback = "Identify the expression shown (keys 1–4).", fbClass = "") {
+      updateHud();
+      const t = trials[idx];
+      const distractors = shuffle(EMOTIONS.filter((e) => e !== t.emotion)).slice(0, 3);
+      currentOptions = shuffle([t.emotion, ...distractors]);
+
+      container.innerHTML = `
+        <div class="face-frame">${faceSvg(t.emotion, t.intensity)}</div>
+        <div class="emotion-options">
+          ${currentOptions
+            .map(
+              (opt, i) => `<button class="btn btn-lg" data-emo="${opt}">
+                <span class="kbd" style="margin-right:8px;">${i + 1}</span>${opt}
+              </button>`
+            )
+            .join("")}
+        </div>
+        <div class="feedback-banner ${fbClass}">${feedback}</div>
+      `;
+      container.querySelectorAll("[data-emo]").forEach((btn) => {
+        btn.onclick = () => pick(btn.dataset.emo);
+      });
+      start = performance.now();
+    }
+
+    function pick(choice) {
+      if (locked) return;
+      locked = true;
+      const rt = Math.round(performance.now() - start);
+      const t = trials[idx];
+      const ok = choice === t.emotion;
+      if (ok) {
+        correct++;
+        rts.push(rt);
+      } else {
+        missesByEmotion[t.emotion] = (missesByEmotion[t.emotion] || 0) + 1;
+      }
+
+      const fb = container.querySelector(".feedback-banner");
+      fb.className = `feedback-banner ${ok ? "feedback-ok" : "feedback-err"}`;
+      fb.textContent = ok ? `Correct — ${t.emotion} (${rt} ms)` : `That was ${t.emotion}`;
+
+      idx++;
+      timers.push(
+        setTimeout(() => {
+          if (idx >= trials.length) {
+            cleanup();
+            const acc = Math.round((correct / trials.length) * 100);
+            const avgRt = Math.round(mean(rts));
+            const hardest =
+              Object.entries(missesByEmotion).sort((a, b) => b[1] - a[1])[0]?.[0] || "None";
+            onComplete({
+              scoreLabel: `${acc}% · ${avgRt || "-"}ms`,
+              primaryMetric: acc,
+              metrics: [
+                { label: "Accuracy", value: `${acc}%` },
+                { label: "Mean Correct RT", value: `${avgRt || "-"} ms` },
+                { label: "Most Missed", value: hardest }
+              ],
+              summary:
+                acc >= 85
+                  ? "Strong emotion cue recognition, including subtle lower-intensity expressions."
+                  : "Focus on combined brow-and-mouth cues (e.g., Surprised = raised brows + open O-mouth vs. Fearful = tense horizontal mouth)."
+            });
+          } else {
+            locked = false;
+            render();
+          }
+        }, 520)
+      );
+    }
+
+    function onKey(e) {
+      if (["1", "2", "3", "4"].includes(e.key)) {
+        const opt = currentOptions[Number(e.key) - 1];
+        if (opt) pick(opt);
+      }
+    }
+
+    window.addEventListener("keydown", onKey);
+    render();
+
+    function cleanup() {
+      window.removeEventListener("keydown", onKey);
+      timers.forEach(clearTimeout);
+    }
+    return cleanup;
+  }
+
+  /* =========================================================================
+   * 12. DIAL LOCK (SPINNING-WHEEL SAFE CRACKER)
+   * ========================================================================= */
+  function runDialLock(container, hudEl, onComplete) {
+    const TOTAL_LOCKS = 3;
+    const PINS_PER_LOCK = 4;
+    const MAX_MISSES = 10;
+    const TAU = Math.PI * 2;
+
+    let lockIdx = 0;
+    let pinIdx = 0;
+    let totalHits = 0;
+    let totalMisses = 0;
+    let angle = 0;
+    let dir = 1;
+    let targetCenter = Math.PI;
+    let targetHalfWidth = (22 * Math.PI) / 180;
+    let speed = 1.9;
+    let lastTime = performance.now();
+    let rafId = null;
+    let flashColor = null;
+    let flashUntil = 0;
+    let finished = false;
+    const errorsDeg = [];
+
+    function normAngle(a) {
+      return ((a % TAU) + TAU) % TAU;
+    }
+
+    function angleDiff(a, b) {
+      let d = normAngle(a - b);
+      if (d > Math.PI) d -= TAU;
+      return Math.abs(d);
+    }
+
+    function setupPin() {
+      // Place target arc at least 100 degrees away from current pointer
+      const offset = ((105 + Math.random() * 150) * Math.PI) / 180;
+      targetCenter = normAngle(angle + dir * offset);
+      const degWidth = Math.max(24, 44 - lockIdx * 5 - pinIdx * 3);
+      targetHalfWidth = ((degWidth / 2) * Math.PI) / 180;
+      speed = 1.85 + lockIdx * 0.45 + pinIdx * 0.22;
+    }
+
+    function updateHud() {
+      hudEl.innerHTML = `<span>Lock <strong>${Math.min(lockIdx + 1, TOTAL_LOCKS)}/${TOTAL_LOCKS}</strong></span>
+        <span>Pin <strong>${pinIdx}/${PINS_PER_LOCK}</strong></span>
+        <span>Misses <strong>${totalMisses}/${MAX_MISSES}</strong></span>`;
+    }
+
+    container.innerHTML = `
+      <div class="pin-dots" id="pinDots"></div>
+      <canvas class="dial-canvas" id="dialCanvas" width="260" height="260"></canvas>
+      <div class="feedback-banner" id="dialFb">Press Space or click the dial when the needle enters the green arc.</div>
+      <div class="actions-row">
+        <button class="btn btn-primary btn-lg" id="dialHitBtn">Lock Pin [Space]</button>
+      </div>
+    `;
+
+    const canvas = container.querySelector("#dialCanvas");
+    const ctx = canvas.getContext("2d");
+    const fbEl = container.querySelector("#dialFb");
+    const dotsEl = container.querySelector("#pinDots");
+
+    function renderDots() {
+      dotsEl.innerHTML = Array.from(
+        { length: PINS_PER_LOCK },
+        (_, i) => `<div class="pin-dot ${i < pinIdx ? "locked" : ""}"></div>`
+      ).join("");
+    }
+
+    function draw(now) {
+      if (finished) return;
+      const dt = Math.min(0.05, (now - lastTime) / 1000);
+      lastTime = now;
+      angle = normAngle(angle + dir * speed * dt);
+
+      const cx = 130;
+      const cy = 130;
+      const r = 98;
+
+      ctx.clearRect(0, 0, 260, 260);
+
+      // Outer ring
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, TAU);
+      ctx.strokeStyle = now < flashUntil ? flashColor : "#27344a";
+      ctx.lineWidth = 18;
+      ctx.stroke();
+
+      // Tick marks
+      for (let i = 0; i < 36; i++) {
+        const a = (i / 36) * TAU;
+        const inner = i % 3 === 0 ? r - 22 : r - 17;
+        ctx.beginPath();
+        ctx.moveTo(cx + Math.cos(a) * inner, cy + Math.sin(a) * inner);
+        ctx.lineTo(cx + Math.cos(a) * (r - 11), cy + Math.sin(a) * (r - 11));
+        ctx.strokeStyle = "#475569";
+        ctx.lineWidth = i % 3 === 0 ? 2 : 1;
+        ctx.stroke();
+      }
+
+      // Target arc
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, targetCenter - targetHalfWidth, targetCenter + targetHalfWidth);
+      ctx.strokeStyle = "#22c55e";
+      ctx.lineWidth = 18;
+      ctx.stroke();
+
+      // Rotating pointer
+      const px = cx + Math.cos(angle) * (r + 2);
+      const py = cy + Math.sin(angle) * (r + 2);
+      ctx.beginPath();
+      ctx.moveTo(cx, cy);
+      ctx.lineTo(px, py);
+      ctx.strokeStyle = "#eef2f9";
+      ctx.lineWidth = 4;
+      ctx.lineCap = "round";
+      ctx.stroke();
+
+      // Pointer tip dot
+      ctx.beginPath();
+      ctx.arc(cx + Math.cos(angle) * r, cy + Math.sin(angle) * r, 7, 0, TAU);
+      ctx.fillStyle = "#4f8cff";
+      ctx.fill();
+
+      // Center hub
+      ctx.beginPath();
+      ctx.arc(cx, cy, 22, 0, TAU);
+      ctx.fillStyle = "#1a2435";
+      ctx.fill();
+      ctx.strokeStyle = "#33435e";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      ctx.fillStyle = "#eef2f9";
+      ctx.font = "700 14px ui-monospace, monospace";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(`L${lockIdx + 1}`, cx, cy);
+
+      rafId = requestAnimationFrame(draw);
+    }
+
+    function finishGame() {
+      finished = true;
+      cleanup();
+      const totalAttempts = totalHits + totalMisses;
+      const hitRate = totalAttempts ? Math.round((totalHits / totalAttempts) * 100) : 0;
+      const avgErr = errorsDeg.length ? mean(errorsDeg).toFixed(1) : "-";
+      onComplete({
+        scoreLabel: `${lockIdx}/${TOTAL_LOCKS} locks · ${hitRate}%`,
+        primaryMetric: totalHits * 10 - totalMisses * 3,
+        metrics: [
+          { label: "Locks Cracked", value: `${lockIdx}/${TOTAL_LOCKS}` },
+          { label: "Hit Accuracy", value: `${hitRate}%` },
+          { label: "Avg Offset (Hits)", value: `${avgErr}°` },
+          { label: "Total Misses", value: `${totalMisses}` }
+        ],
+        summary:
+          lockIdx === TOTAL_LOCKS && hitRate >= 75
+            ? "Sharp visuomotor timing and anticipation across accelerating reversals."
+            : "Track the needle's angular velocity and press slightly before it reaches the arc's center."
+      });
+    }
+
+    function triggerPin() {
+      if (finished) return;
+      const diff = angleDiff(angle, targetCenter);
+      const deg = (diff * 180) / Math.PI;
+      if (diff <= targetHalfWidth) {
+        totalHits++;
+        errorsDeg.push(deg);
+        pinIdx++;
+        dir *= -1;
+        flashColor = "#22c55e";
+        flashUntil = performance.now() + 200;
+
+        if (pinIdx >= PINS_PER_LOCK) {
+          lockIdx++;
+          pinIdx = 0;
+          fbEl.className = "feedback-banner feedback-ok";
+          fbEl.textContent = `Lock ${lockIdx} cracked! (${deg.toFixed(1)}° off center)`;
+          if (lockIdx >= TOTAL_LOCKS) {
+            renderDots();
+            updateHud();
+            finishGame();
+            return;
+          }
+        } else {
+          fbEl.className = "feedback-banner feedback-ok";
+          fbEl.textContent = `Pin locked! (${deg.toFixed(1)}° off center)`;
+        }
+        setupPin();
+      } else {
+        totalMisses++;
+        flashColor = "#ef4444";
+        flashUntil = performance.now() + 220;
+        fbEl.className = "feedback-banner feedback-err";
+        fbEl.textContent = `Missed by ${deg.toFixed(1)}°!`;
+        if (totalMisses >= MAX_MISSES) {
+          updateHud();
+          finishGame();
+          return;
+        }
+      }
+      renderDots();
+      updateHud();
+    }
+
+    function onKey(e) {
+      if (e.code === "Space") {
+        e.preventDefault();
+        triggerPin();
+      }
+    }
+
+    canvas.onclick = triggerPin;
+    container.querySelector("#dialHitBtn").onclick = triggerPin;
+    window.addEventListener("keydown", onKey);
+
+    setupPin();
+    renderDots();
+    updateHud();
+    rafId = requestAnimationFrame(draw);
+
+    function cleanup() {
+      window.removeEventListener("keydown", onKey);
+      if (rafId) cancelAnimationFrame(rafId);
+    }
+    return cleanup;
+  }
+
+  /* =========================================================================
    * CATALOG EXPORT
    * ========================================================================= */
   window.PsychGames = [
@@ -1197,6 +1912,62 @@
         "Complete the tap bar before time runs out to roll for the reward."
       ],
       run: runEffort
+    },
+    {
+      id: "nback",
+      title: "2-Back Stream",
+      paradigm: "N-Back",
+      trait: "Memory Updating",
+      duration: "~1.5 min",
+      description: "Monitor a rapid stream of letters and trigger a match whenever a letter repeats from 2 steps ago.",
+      instructions: [
+        "Letters appear one at a time on screen.",
+        "Press Space (or click Match) ONLY when the current letter equals the letter shown 2 items earlier.",
+        "26 items total — stay focused and avoid false alarms."
+      ],
+      run: runNBack
+    },
+    {
+      id: "tower",
+      title: "Tower Planner",
+      paradigm: "Tower of London",
+      trait: "Executive Planning",
+      duration: "~2.5 min",
+      description: "Rearrange colored balls across height-limited pegs to match a target layout in the fewest moves.",
+      instructions: [
+        "Pegs have fixed capacities from left to right: 3, 2, and 1.",
+        "Click a peg to lift its top ball, then click a destination peg to drop it.",
+        "Match the Target Goal across 5 progressive puzzles in as few moves as possible."
+      ],
+      run: runTower
+    },
+    {
+      id: "emotion",
+      title: "Expression Reader",
+      paradigm: "Emotion Recognition",
+      trait: "Social Perception",
+      duration: "~1.5 min",
+      description: "Identify six core facial expressions across full and subtle intensities under timed conditions.",
+      instructions: [
+        "Examine the eyebrows, eyes, and mouth of each facial expression.",
+        "Select the matching emotion from the 4 choices (click or press 1–4).",
+        "18 trials progressing across full and subtle expression intensities."
+      ],
+      run: runEmotion
+    },
+    {
+      id: "dial",
+      title: "Dial Lock",
+      paradigm: "Spinning Safe-Cracker",
+      trait: "Motor Timing & Precision",
+      duration: "~1.5 min",
+      description: "Stop a spinning safe needle inside narrowing target arcs across accelerating direction reversals.",
+      instructions: [
+        "Watch the rotating needle on the circular dial.",
+        "Press Space (or click the dial) while the needle tip is inside the green target arc.",
+        "Every hit locks a pin, reverses spin direction, and increases speed. Crack 3 locks (12 pins total)."
+      ],
+      run: runDialLock
     }
   ];
 })();

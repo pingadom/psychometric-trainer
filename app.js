@@ -58,13 +58,14 @@
         <div>
           <h1>Game-Based Psychometric Practice</h1>
           <p>
-            Train the core cognitive psychology paradigms used in modern pre-employment game assessments:
+            Train 12 core cognitive psychology paradigms used in modern pre-employment game assessments:
             risk calibration, response inhibition, selective attention, rule-switching, working memory,
-            deductive logic, task-switching, and effort-reward allocation.
+            deductive logic, task-switching, effort allocation, N-back, executive planning, emotion recognition,
+            and spinning-dial motor timing.
           </p>
         </div>
         <div class="actions-row" style="margin-top:0;">
-          <button class="btn btn-primary btn-lg" id="heroBatteryBtn">Run Full 8-Game Battery</button>
+          <button class="btn btn-primary btn-lg" id="heroBatteryBtn">Run Full ${games.length}-Game Battery</button>
           ${
             completedCount > 0
               ? `<button class="btn btn-ghost" id="resetDataBtn">Reset Progress</button>`
@@ -84,7 +85,7 @@
         </div>
         <div class="stat-card">
           <div class="stat-label">Full Battery Time</div>
-          <div class="stat-value">~14 min</div>
+          <div class="stat-value">~20 min</div>
         </div>
         <div class="stat-card">
           <div class="stat-label">Storage</div>

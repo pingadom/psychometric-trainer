@@ -4,7 +4,7 @@ A zero-dependency, static web app for practicing the core cognitive psychology p
 
 > **Disclaimer:** This is an independent practice trainer implementing classic public-domain cognitive psychology tasks. It is not affiliated with, endorsed by, or a copy of Arctic Shores or any proprietary assessment provider.
 
-## Included Modules (8)
+## Included Modules (12)
 
 | Module | Paradigm | Measured Skill |
 | :--- | :--- | :--- |
@@ -16,6 +16,10 @@ A zero-dependency, static web app for practicing the core cognitive psychology p
 | **Lock Cracker** | Deductive Logic (Mastermind) | Analytical elimination & efficiency |
 | **Dual Focus** | Task Switching | Mental agility & switch cost (ms) |
 | **Energy Allocator** | EEfRT (Effort Expenditure for Rewards) | Effort-vs-reward allocation |
+| **2-Back Stream** | N-Back | Working memory updating |
+| **Tower Planner** | Tower of London | Forward executive planning |
+| **Expression Reader** | Emotion Recognition | Affective / social cue perception |
+| **Dial Lock** | Spinning Safe-Cracker | Visuomotor timing & precision |
 
 ## Run Locally
 

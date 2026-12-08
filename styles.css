@@ -746,8 +746,172 @@ html, body {
   margin-top: 8px;
 }
 
+/* Game 9: N-Back */
+.nback-card {
+  width: 170px;
+  height: 170px;
+  border-radius: 20px;
+  background: var(--surface-2);
+  border: 2px solid var(--border);
+  display: grid;
+  place-items: center;
+  font-family: var(--mono);
+  font-size: 76px;
+  font-weight: 800;
+  user-select: none;
+  transition: border-color 0.1s ease, background 0.1s ease;
+}
+
+.nback-card.hit {
+  border-color: var(--success);
+  background: rgba(34, 197, 94, 0.16);
+}
+
+.nback-card.err {
+  border-color: var(--danger);
+  background: rgba(239, 68, 68, 0.16);
+}
+
+/* Game 10: Tower of London */
+.tower-wrap {
+  display: flex;
+  gap: 28px;
+  justify-content: center;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  width: 100%;
+}
+
+.tower-board {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 16px 20px 14px;
+  min-width: 240px;
+}
+
+.tower-board-label {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+  margin-bottom: 12px;
+  text-align: center;
+}
+
+.tower-pegs {
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+  gap: 22px;
+  height: 156px;
+  padding-bottom: 6px;
+  border-bottom: 4px solid #33435e;
+}
+
+.tower-peg {
+  width: 58px;
+  position: relative;
+  display: flex;
+  flex-direction: column-reverse;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 6px;
+  padding-bottom: 6px;
+  border-radius: 10px 10px 0 0;
+  cursor: pointer;
+  transition: background 0.12s ease;
+}
+
+.tower-peg::before {
+  content: "";
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 8px;
+  height: 100%;
+  background: #33435e;
+  border-radius: 4px 4px 0 0;
+  z-index: 0;
+}
+
+.tower-peg.interactive:hover {
+  background: rgba(79, 140, 255, 0.12);
+}
+
+.tower-peg.selected {
+  background: rgba(79, 140, 255, 0.22);
+  outline: 2px solid var(--accent);
+}
+
+.tower-peg.cap-3 { height: 146px; }
+.tower-peg.cap-2 { height: 102px; }
+.tower-peg.cap-1 { height: 58px; }
+
+.tower-ball {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  position: relative;
+  z-index: 1;
+  box-shadow: inset -4px -5px 10px rgba(0, 0, 0, 0.35), 0 3px 8px rgba(0, 0, 0, 0.35);
+}
+
+.tower-ball.R { background: radial-gradient(circle at 32% 30%, #fca5a5, #ef4444 65%, #b91c1c); }
+.tower-ball.G { background: radial-gradient(circle at 32% 30%, #86efac, #22c55e 65%, #15803d); }
+.tower-ball.B { background: radial-gradient(circle at 32% 30%, #93c5fd, #3b82f6 65%, #1d4ed8); }
+
+/* Game 11: Emotion Recognition */
+.face-frame {
+  width: 196px;
+  height: 196px;
+  border-radius: 22px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  display: grid;
+  place-items: center;
+}
+
+.emotion-options {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  width: 100%;
+  max-width: 380px;
+}
+
+/* Game 12: Dial Lock (Spinning Wheel) */
+.dial-canvas {
+  display: block;
+  border-radius: 50%;
+  background: #0e1420;
+  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.45);
+  cursor: pointer;
+}
+
+.pin-dots {
+  display: flex;
+  gap: 10px;
+  justify-content: center;
+}
+
+.pin-dot {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--surface-2);
+  border: 2px solid var(--border);
+}
+
+.pin-dot.locked {
+  background: var(--success);
+  border-color: #86efac;
+  box-shadow: 0 0 10px rgba(34, 197, 94, 0.55);
+}
+
 @media (max-width: 600px) {
-  .choice-grid, .dual-grid {
+  .choice-grid, .dual-grid, .emotion-options {
     grid-template-columns: 1fr;
   }
   .flanker-row {
