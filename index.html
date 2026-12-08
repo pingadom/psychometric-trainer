@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CogBench — Game-Based Psychometric Practice Suite</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand" id="homeBtn" role="button" tabindex="0">
+        <span class="brand-mark">CB</span>
+        <div>
+          <div class="brand-title">CogBench</div>
+          <div class="brand-sub">Game-Based Psychometric Practice Suite</div>
+        </div>
+      </div>
+      <nav class="topbar-actions">
+        <button class="btn btn-ghost" id="navDashboardBtn">Dashboard</button>
+        <button class="btn btn-primary" id="startBatteryBtn">Start Full Battery</button>
+      </nav>
+    </header>
+
+    <main id="mainView" class="main-view">
+      <!-- Views rendered dynamically by app.js -->
+    </main>
+
+    <footer class="footer">
+      <span>Independent practice tool based on standard cognitive psychology paradigms (BART, Go/No-Go, Flanker, WCST, Corsi, Task-Switching, Deductive Logic, EEfRT). Not affiliated with Arctic Shores.</span>
+    </footer>
+  </div>
+
+  <script src="games.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
